@@ -1,0 +1,11 @@
+[general]
+shuffle_caption = false
+keep_tokens = 1
+
+[[datasets]]
+batch_size = 4
+resolution = 512
+
+  [[datasets.subsets]]
+  image_dir = '/yinghepool/huangmengqian/code/sd-scripts/0projects/coco/data/train2017'
+  metadata_file = '/yinghepool/huangmengqian/code/sd-scripts/0projects/coco/data/captions_train2017.json'

@@ -28,7 +28,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 from library import sd3_models, sd3_utils, strategy_sd3
-from library.safetensors_utils import load_safetensors
+from library.utils import load_safetensors
 
 
 def get_noise(seed, latent, device="cpu"):
@@ -147,6 +147,7 @@ def generate_image(
     device: str,
     negative_prompt: str,
     cfg_scale: float,
+    png_name: str
 ):
     # prepare embeddings
     logger.info("Encoding prompts...")
@@ -200,15 +201,15 @@ def generate_image(
     # save image
     output_dir = args.output_dir
     os.makedirs(output_dir, exist_ok=True)
-    output_path = os.path.join(output_dir, f"{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.png")
+    output_path = os.path.join(output_dir, f"pseudo_{png_name}.png")
     out_image.save(output_path)
 
     logger.info(f"Saved image to {output_path}")
 
 
 if __name__ == "__main__":
-    target_height = 1024
-    target_width = 1024
+    target_height = 512 # 1024
+    target_width = 512 # 1024
 
     # steps = 50  # 28  # 50
     # cfg_scale = 5
@@ -224,7 +225,7 @@ if __name__ == "__main__":
     parser.add_argument("--t5xxl_token_length", type=int, default=256, help="t5xxl token length, default: 256")
     parser.add_argument("--apply_lg_attn_mask", action="store_true")
     parser.add_argument("--apply_t5_attn_mask", action="store_true")
-    parser.add_argument("--prompt", type=str, default="A photo of a cat")
+    # parser.add_argument("--prompt", type=str, default="A photo of a cat")
     # parser.add_argument("--prompt2", type=str, default=None)  # do not support different prompts for text encoders
     parser.add_argument("--negative_prompt", type=str, default="")
     parser.add_argument("--cfg_scale", type=float, default=5.0)
@@ -323,21 +324,59 @@ if __name__ == "__main__":
         lora_models.append(lora_model)
 
     if not args.interactive:
-        generate_image(
-            mmdit,
-            vae,
-            clip_l,
-            clip_g,
-            t5xxl,
-            args.steps,
-            args.prompt,
-            args.seed,
-            args.width,
-            args.height,
-            device,
-            args.negative_prompt,
-            args.cfg_scale,
-        )
+        # 读取 prompts
+        test_prompt_dir = '/yinghepool/huangmengqian/code/sd-scripts/0projects/coco/data/captions_val2017.json'
+        # "/yinghepool/huangmengqian/data/CT_10k_test_QwenTrans" #"/yinghepool/huangmengqian/data/CT_10k_test_QwenTrans" #"/yinghepool/huangmengqian/data/luna16_processed_split/test" # "/yinghepool/huangmengqian/data/CT_10k_test"
+        if 'CT_10k' in test_prompt_dir:
+            # maps = {'abdomen': '腹部', 'chest': '胸部', 'brain': '颅脑', 'lumbar': '腰椎'}
+            prompts = {}
+
+            for txt_file in os.listdir(test_prompt_dir):
+                if txt_file.endswith(".txt"):
+                    _body_part = txt_file.split('_')[1]
+                    # body_part = maps[_body_part]
+                    p = f"A photo-realistic image of a CT scan of the {_body_part} region, with a size of 512x512 pixels. The image should be clear, realistic, and detailed, suitable for medical research and clinical diagnosis. Please ensure the generated image has the following medical characteristics:"
+                    #p = f"生成一张部位为 {body_part} 的高质量医学CT图像。图像尺寸为512x512。图像应具备以下要求：清晰、真实、细节丰富，符合医学影像标准，适用于医学研究与临床诊断。请确保生成图像具备以下医学表现："
+                    with open(os.path.join(test_prompt_dir, txt_file), "r") as f:
+                        prompts[txt_file.split(".")[0]] = p + f.read().strip()
+        elif 'luna16' in test_prompt_dir:
+            prompts = {}
+
+            for txt_file in os.listdir(test_prompt_dir):
+                if txt_file.endswith(".txt"):
+                    body_part = 'chest'
+                    p = f"A photo-realistic image of a CT scan of the {body_part} region, with a size of 512x512 pixels. The image should be clear, realistic, and detailed, suitable for medical research and clinical diagnosis. Please ensure the generated image has the following medical characteristics:"
+                    with open(os.path.join(test_prompt_dir, txt_file), "r") as f:
+                        prompts[txt_file[:-4]] = p + f.read().strip()
+        elif 'coco' in test_prompt_dir:
+            import json
+            prompts = {}
+            with open(test_prompt_dir, 'r') as f:
+                data = json.load(f)
+            for k, v in data.items():
+                prompts[k] = v['caption']
+
+        else:
+            raise ValueError(f"Unsupported test prompt directory: {test_prompt_dir}")
+
+        for i, prompt in prompts.items():
+            generate_image(
+                mmdit,
+                vae,
+                clip_l,
+                clip_g,
+                t5xxl,
+                args.steps,
+                prompt,
+                args.seed,
+                args.width,
+                args.height,
+                device,
+                args.negative_prompt,
+                args.cfg_scale,
+                i
+            )
+            
     else:
         # loop for interactive
         width = args.width
